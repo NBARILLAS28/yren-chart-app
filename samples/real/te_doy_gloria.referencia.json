@@ -1,0 +1,203 @@
+{
+ "title": "Te doy gloria",
+ "key": "C",
+ "time": "4/4",
+ "bpm": 140,
+ "bars": [
+  {
+   "c": "C",
+   "m": "A",
+   "n": "INTRO Guitar",
+   "rs": true
+  },
+  {},
+  {},
+  {
+   "re": true
+  },
+  {
+   "c": "C",
+   "m": "B",
+   "n": "VERSO",
+   "rs": true
+  },
+  {},
+  {
+   "c": "G"
+  },
+  {},
+  {
+   "c": "Am"
+  },
+  {},
+  {
+   "c": "F"
+  },
+  {
+   "re": true
+  },
+  {
+   "c": "Am",
+   "m": "C",
+   "n": "PRE-CORO"
+  },
+  {},
+  {
+   "c": "G/B"
+  },
+  {},
+  {
+   "c": "C"
+  },
+  {},
+  {
+   "c": "F"
+  },
+  {},
+  {
+   "c": "C",
+   "m": "D",
+   "n": "CORO",
+   "rs": true
+  },
+  {},
+  {
+   "c": "G"
+  },
+  {},
+  {
+   "c": "Am"
+  },
+  {},
+  {
+   "c": "F"
+  },
+  {
+   "n": "a Verso D.S."
+  },
+  {
+   "c": "F",
+   "m": "E",
+   "n": "CORO 2 (PUENTE)",
+   "rs": true
+  },
+  {
+   "c": "G"
+  },
+  {
+   "c": "Am"
+  },
+  {
+   "c": "Em",
+   "re": true,
+   "n": "x6"
+  },
+  {
+   "c": "C",
+   "m": "F",
+   "n": "CORO Suave"
+  },
+  {},
+  {
+   "c": "G"
+  },
+  {},
+  {
+   "c": "Am"
+  },
+  {},
+  {
+   "c": "F"
+  },
+  {},
+  {
+   "c": "C",
+   "m": "G",
+   "n": "CORO subida"
+  },
+  {},
+  {
+   "c": "G"
+  },
+  {},
+  {
+   "c": "Am"
+  },
+  {},
+  {
+   "c": "F"
+  },
+  {},
+  {
+   "c": "C",
+   "m": "H",
+   "n": "CORO FINAL",
+   "rs": true
+  },
+  {},
+  {
+   "c": "G"
+  },
+  {},
+  {
+   "c": "Am"
+  },
+  {},
+  {
+   "c": "F"
+  },
+  {
+   "re": true
+  },
+  {
+   "c": "C",
+   "n": "calderón",
+   "fin": true
+  }
+ ],
+ "meta": {
+  "artist": "Espíritu y en Verdad",
+  "chart_by": "J. Andrés Dobrosky Vargas",
+  "source": "referencia aportada por Nery (transcripción de acordes; sin letra)",
+  "engine": "referencia-humana",
+  "tonic": "C",
+  "mode": "major",
+  "form_note": "Intro con repetición; Verso, Pre-coro y Coro; D.S. al Verso; Coro 2 (puente) x6; Coro suave; Coro subida; Coro final; final con calderón.",
+  "sections": [
+   {
+    "start_bar": 1,
+    "label": "A"
+   },
+   {
+    "start_bar": 5,
+    "label": "B"
+   },
+   {
+    "start_bar": 13,
+    "label": "C"
+   },
+   {
+    "start_bar": 21,
+    "label": "D"
+   },
+   {
+    "start_bar": 29,
+    "label": "E"
+   },
+   {
+    "start_bar": 33,
+    "label": "F"
+   },
+   {
+    "start_bar": 41,
+    "label": "G"
+   },
+   {
+    "start_bar": 49,
+    "label": "H"
+   }
+  ],
+  "bpm_grabacion": 136,
+  "nota_bpm": "El chart está escrito a 140; la grabación real va a 136 BPM (confirmado por Nery). El motor midió 136.02."
+ }
+}
