@@ -1,6 +1,7 @@
 """API mínima para el motor:  uvicorn yren_engine.server:app --host 0.0.0.0 --port 8000
 
-POST /analyze  (multipart: file, y opcionales title, bpm_hint, meter, tempo_scale) → JSON del chart
+POST /analyze  (multipart: file, y opcionales title, bpm_hint, meter, tempo_scale, reference) → JSON del chart
+  reference = solo los acordes de una cifra (sin letra); sirve de vocabulario y de verificación cruzada.
 GET  /health
 El archivo de audio se borra apenas termina el análisis; solo se devuelve el chart y sus hashes.
 """
@@ -37,6 +38,7 @@ async def analyze_endpoint(
     bpm_hint: float = Form(None),
     meter: int = Form(None),
     tempo_scale: float = Form(None),
+    reference: str = Form(None),
 ):
     suffix = os.path.splitext(file.filename or "")[1].lower()
     if suffix not in {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac"}:
@@ -53,7 +55,7 @@ async def analyze_endpoint(
     try:
         async with _busy:
             return await run_in_threadpool(
-                analyze, tmp.name, title or os.path.splitext(file.filename or "")[0] or None, bpm_hint, meter, tempo_scale
+                analyze, tmp.name, title or os.path.splitext(file.filename or "")[0] or None, bpm_hint, meter, tempo_scale, None, (reference or "")[:6000]
             )
     except ValueError as e:
         raise HTTPException(422, str(e))

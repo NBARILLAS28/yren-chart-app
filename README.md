@@ -27,6 +27,8 @@ App (PWA: escritorio y celular) que analiza una canción y genera un chart tipo 
 ## Estado (2026-11-30)
 - App: biblioteca, nueva canción (subir → analizar → revisar), Letras / Nashville / Ambos, transposición, compases dudosos resaltados, editor por compás, duplicados por SHA-256, perfil con preferencias, **PDF / Imprimir**, **instalable como PWA y con uso sin internet**, conexión al motor configurable.
 - Motor v0.1.3: BPM exacto en la primera canción real (136); acordes ~85 % por compás en *Te doy gloria* completa (una sola canción de verdad). Probado de punta a punta con la app (153 compases en ~17 s).
+- **Hoja A4**: el PDF/impresión siempre sale en **1 hoja** (compases por fila y zoom calculados; repeticiones compactadas |: :|). Formato tipo lead-sheet (clave, armadura, compás, recuadros de sección).
+- **Cifra de referencia**: pegar la cifra (solo se leen los acordes) para verificar y corregir el análisis.
 - **Pendiente**: desplegar el servidor del motor (la imagen Docker aún no se ha construido); login con aprobación (en pausa hasta decidir la sesión de Supabase); base de datos compartida; sus/dim/add9; compases 6/8; dominio propio.
 
 ## Motor en local

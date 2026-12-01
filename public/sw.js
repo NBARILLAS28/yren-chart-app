@@ -1,7 +1,7 @@
 /* Service worker de YREN CHART: la app abre sin internet y se actualiza sola.
    - Páginas y archivos de la app: red primero, copia guardada si no hay conexión.
    - Nunca toca peticiones a otros orígenes (el servidor del motor, fuentes). */
-const CACHE = 'yren-chart-v2';
+const CACHE = 'yren-chart-v3';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'];
 

@@ -23,7 +23,7 @@ import numpy as np
 import scipy.ndimage
 import scipy.signal
 
-ENGINE_VERSION = "0.1.4"
+ENGINE_VERSION = "0.2.0"
 SR = 22050
 HOP = 512
 
@@ -44,10 +44,18 @@ QUALITIES = {
     "7": [0, 4, 7, 10],
     "maj7": [0, 4, 7, 11],
     "m7": [0, 3, 7, 10],
+    # solo disponibles cuando la cifra de referencia las trae (sin referencia se descartan)
+    "sus4": [0, 5, 7],
+    "sus2": [0, 2, 7],
+    "dim": [0, 3, 6],
+    "m7b5": [0, 3, 6, 10],
 }
+BASE_SUFFIXES = ("", "m", "7", "maj7", "m7")
 # penalización: preferir tríadas salvo que la séptima se oiga claramente
-QUALITY_PENALTY = {"": 1.0, "m": 1.0, "7": 0.95, "maj7": 0.93, "m7": 0.95}
+QUALITY_PENALTY = {"": 1.0, "m": 1.0, "7": 0.95, "maj7": 0.93, "m7": 0.95, "sus4": 0.95, "sus2": 0.95, "dim": 0.95, "m7b5": 0.95}
 
+
+from .reference import parse_reference, tonic_guess
 
 Progress = Optional[Callable[[str, float], None]]
 
@@ -183,33 +191,100 @@ TEMPLATE_NAMES, TEMPLATES = _build_templates()
 BASS_WEIGHT = 0.18
 
 
-def _chord_states(cb_norm: np.ndarray, key_pc: int, bass: Optional[np.ndarray] = None):
+BASE_IDX = np.array([i for i, (_, sf) in enumerate(TEMPLATE_NAMES) if sf in BASE_SUFFIXES])
+_THIRD = {"m": 3, "m7": 3, "dim": 3, "m7b5": 3, "sus4": 5, "sus2": 2}
+
+
+def _score_matrix(cb_norm: np.ndarray, key_pc: int, bass: Optional[np.ndarray] = None):
     """cb_norm: (12, n_beats) con norma 1; bass: (12, n_beats) distribución del bajo (suma 1).
-    Devuelve (etiquetas por beat, coseno por beat)."""
-    n_states, n_beats = len(TEMPLATE_NAMES), cb_norm.shape[1]
-    cos = TEMPLATES @ cb_norm  # (60, n_beats)
+    Devuelve (coseno, puntaje) de cada plantilla en cada beat."""
+    cos = TEMPLATES @ cb_norm  # (n_estados, n_beats)
     score = cos.copy()
     if bass is not None:
         # el bajo suele tocar la fundamental (o la quinta/tercera en inversiones)
         for si, (root, suffix) in enumerate(TEMPLATE_NAMES):
-            third = 3 if suffix in ("m", "m7") else 4
+            third = _THIRD.get(suffix, 4)
             score[si] += BASS_WEIGHT * (bass[root] + 0.35 * bass[(root + 7) % 12] + 0.2 * bass[(root + third) % 12])
     scale = {(key_pc + s) % 12 for s in MAJOR_SCALE}
     for si, (root, suffix) in enumerate(TEMPLATE_NAMES):
         pcs = {(root + iv) % 12 for iv in QUALITIES[suffix]}
         bonus = 1.05 if pcs <= scale else 1.0
         score[si] *= QUALITY_PENALTY[suffix] * bonus
+    return cos, score
+
+
+def _decode(cos: np.ndarray, score: np.ndarray, idx: np.ndarray):
+    """Viterbi sobre el subconjunto de estados `idx`. Devuelve (estado global por beat, coseno por beat)."""
+    sub = score[idx]
     beta = 14.0
-    prob = np.exp(beta * (score - score.max(axis=0, keepdims=True)))
+    prob = np.exp(beta * (sub - sub.max(axis=0, keepdims=True)))
     prob /= prob.sum(axis=0, keepdims=True)
-    trans = librosa.sequence.transition_loop(n_states, 0.80)
-    path = librosa.sequence.viterbi(prob, trans)
-    conf = cos[path, np.arange(n_beats)]
+    trans = librosa.sequence.transition_loop(len(idx), 0.80)
+    path = idx[librosa.sequence.viterbi(prob, trans)]
+    conf = cos[path, np.arange(cos.shape[1])]
     return path, conf
 
 
-def _chord_label(state: int, key_pc: int) -> str:
+def _chord_states(cb_norm: np.ndarray, key_pc: int, bass: Optional[np.ndarray] = None):
+    """Modo libre: solo las 5 calidades base (comportamiento de siempre)."""
+    cos, score = _score_matrix(cb_norm, key_pc, bass)
+    return _decode(cos, score, BASE_IDX)
+
+
+REF_PENALTY = 0.18
+P_STAY = 0.80
+P_GRAMMAR = 0.17   # masa de probabilidad para cambios que la cifra trae (A -> B)
+
+
+def _chord_states_ref(cos: np.ndarray, score: np.ndarray, allowed: set, bigrams: Optional[set] = None):
+    """Modo con referencia: los acordes que la cifra trae compiten normal; los demás pierden REF_PENALTY.
+    `bigrams` ({((raiz, calidad), (raiz, calidad))}) vuelve más probables los cambios que la cifra contiene."""
+    ok = np.array([(r, sf) in allowed for r, sf in TEMPLATE_NAMES])
+    s2 = score.copy()
+    s2[~ok] -= REF_PENALTY
+    idx = np.array([i for i, (_, sf) in enumerate(TEMPLATE_NAMES) if sf in BASE_SUFFIXES or ok[i]])
+    if not bigrams:
+        path, conf = _decode(cos, s2, idx)
+        return path, conf, float(s2[path, np.arange(cos.shape[1])].mean())
+    n = len(idx)
+    names = [TEMPLATE_NAMES[i] for i in idx]
+    trans = np.zeros((n, n))
+    for a_ in range(n):
+        succ = [b_ for b_ in range(n) if b_ != a_ and (names[a_], names[b_]) in bigrams]
+        others = [b_ for b_ in range(n) if b_ != a_ and b_ not in succ]
+        trans[a_, a_] = P_STAY
+        rest = 1.0 - P_STAY
+        if succ and others:
+            trans[a_, succ] = P_GRAMMAR / len(succ)
+            trans[a_, others] = (rest - P_GRAMMAR) / len(others)
+        elif succ:
+            trans[a_, succ] = rest / len(succ)
+        else:
+            trans[a_, others] = rest / len(others)
+    sub = s2[idx]
+    prob = np.exp(14.0 * (sub - sub.max(axis=0, keepdims=True)))
+    prob /= prob.sum(axis=0, keepdims=True)
+    path = idx[librosa.sequence.viterbi(prob, trans)]
+    cols = np.arange(cos.shape[1])
+    return path, cos[path, cols], float(s2[path, cols].mean())
+
+
+def _push_fix(states: np.ndarray, bpb: int) -> np.ndarray:
+    """Una anticipación (el acorde siguiente entra en el ÚLTIMO tiempo del compás) se escribe en el compás
+    siguiente, como lo haría un músico. Solo corrige empujes de 1 tiempo."""
+    st = states.copy()
+    n_bars = len(st) // bpb
+    for i in range(n_bars - 1):
+        last, prev, nxt = i * bpb + bpb - 1, i * bpb + bpb - 2, (i + 1) * bpb
+        if st[last] != st[prev] and st[last] == st[nxt]:
+            st[last] = st[prev]
+    return st
+
+
+def _chord_label(state: int, key_pc: int, disp: Optional[dict] = None) -> str:
     root, suffix = TEMPLATE_NAMES[state]
+    if disp and (root, suffix) in disp:
+        suffix = disp[(root, suffix)]   # p. ej. maj7 -> maj9, "" -> add9, según la cifra
     return _pc_names(key_pc)[root] + suffix
 
 
@@ -364,6 +439,7 @@ def analyze(
     meter_hint: Optional[int] = None,
     tempo_scale: Optional[float] = None,
     progress: Progress = None,
+    reference: Optional[str] = None,
 ) -> dict:
     def step(name: str, pct: float):
         if progress:
@@ -520,7 +596,44 @@ def analyze(
     bass_raw = _beat_sync(bass_c, bounds)[:, idx]
     tot = bass_raw.sum(axis=0, keepdims=True)
     bass_d = np.where(tot > 1e-6 * max(1.0, float(tot.max())), bass_raw / np.maximum(tot, 1e-12), 1.0 / 12)
-    states, conf = _chord_states(cb[:, idx], key_pc, bass_d)
+    cos, score_m = _score_matrix(cb[:, idx], key_pc, bass_d)
+    states_free, conf_free = _decode(cos, score_m, BASE_IDX)   # solo audio
+    states, conf = states_free, conf_free
+    disp: dict = {}
+    ref_meta = None
+    if reference and reference.strip():
+        ref = parse_reference(reference)
+        if not ref["vocab"]:
+            warnings.append("No se reconocieron acordes en la cifra de referencia; se analizó solo con el audio.")
+        else:
+            tonic = tonic_guess(ref)
+            t0 = (key["tonic_pc"] - tonic) % 12 if tonic is not None else None
+            best_t = None
+            for t in range(12):   # la cifra puede estar en otro tono (capo / versión simplificada)
+                allowed = {((r + t) % 12, sf) for (r, sf) in ref["vocab"]}
+                grams = {(((a_[0] + t) % 12, a_[1]), ((b_[0] + t) % 12, b_[1])) for (a_, b_) in ref["bigrams"]}
+                st_, cf_, obj = _chord_states_ref(cos, score_m, allowed, grams)
+                fit = obj + (0.01 if t == t0 else 0.0)   # puntaje con la penalización incluida
+                if best_t is None or fit > best_t[0]:
+                    best_t = (fit, t, st_, cf_)
+            _, t_ref, states, conf = best_t
+            disp = {((r + t_ref) % 12, sf): sx for (r, sf), sx in ref["display"].items()}
+            vocab_t = {((r + t_ref) % 12, sf) for (r, sf) in ref["vocab"]}
+            # ¿la cifra es de ESTA canción? qué parte de lo que se oye (solo audio) está en su vocabulario…
+            heard = [(TEMPLATE_NAMES[s_][0], TEMPLATE_NAMES[s_][1]) for s_ in states_free]
+            roots_ref = {r for (r, _) in vocab_t}
+            in_ref = float(np.mean([h[0] in roots_ref for h in heard]))
+            # …y qué parte de los acordes de la cifra aparece de verdad en el audio
+            roots_heard = {r for (r, _), n_ in zip(heard, range(len(heard))) if sum(1 for h in heard if h[0] == r) >= 2 * beats_per_bar}
+            ref_heard = float(np.mean([r in roots_heard for r in roots_ref]))
+            ref_meta = {
+                "used": True,
+                "transpose": int(t_ref),
+                "distinct_chords": len(ref["vocab"]),
+                "chord_lines": len(ref["lines"]),
+                "audio_in_ref_pct": round(100 * in_ref, 1),
+                "ref_in_audio_pct": round(100 * ref_heard, 1),
+            }
 
     # ---- secciones y cambios de tonalidad
     step("sections", 0.84)
@@ -569,25 +682,32 @@ def analyze(
 
     # ---- compases
     step("bars", 0.93)
+    states = _push_fix(states, beats_per_bar)
+    states_free = _push_fix(states_free, beats_per_bar)
     cb_idx_states = states.reshape(n_bars, beats_per_bar)
     cb_idx_conf = conf.reshape(n_bars, beats_per_bar)
+    free_states = states_free.reshape(n_bars, beats_per_bar)
     bars = []
     prev_seq: Optional[tuple] = None
     half = beats_per_bar // 2 if beats_per_bar == 4 else 1
-    for i in range(n_bars):
-        row, cf = cb_idx_states[i], cb_idx_conf[i]
-        kp = int(bar_key_pc[i])
 
-        def major(seg):
-            vals, counts = np.unique(seg, return_counts=True)
-            return int(vals[np.argmax(counts)])
+    def major(seg):
+        vals, counts = np.unique(seg, return_counts=True)
+        return int(vals[np.argmax(counts)])
 
+    def seq_of(row):
         if beats_per_bar == 3:   # en 3/4 un cambio a mitad de compás es raro y poco fiable
             first = second = major(row)
         else:
             first, second = major(row[:half]), major(row[half:])
-        seq = (first,) if first == second else (first, second)
-        chords = [_chord_label(s, kp) for s in seq]
+        return (first,) if first == second else (first, second)
+
+    n_ok = n_guided = 0
+    for i in range(n_bars):
+        cf = cb_idx_conf[i]
+        kp = int(bar_key_pc[i])
+        seq = seq_of(cb_idx_states[i])
+        chords = [_chord_label(s_, kp, disp) for s_ in seq]
         bar = {}
         if seq != prev_seq or i == 0:
             bar["c"] = " ".join(chords)
@@ -598,11 +718,34 @@ def analyze(
             bar["k"] = MAJOR_KEY_NAMES[key_changes[i]]
             bar["dbl"] = True
         bar["q"] = round(float(np.clip((cf.mean() - 0.55) / 0.40, 0, 1)), 2)
+        if ref_meta:
+            fseq = seq_of(free_states[i])
+            r_roots = [TEMPLATE_NAMES[s_][0] for s_ in seq]
+            f_roots = [TEMPLATE_NAMES[s_][0] for s_ in fseq]
+            if r_roots[0] == f_roots[0] and r_roots[-1] == f_roots[-1]:
+                bar["v"] = 1                      # audio y cifra coinciden
+                n_ok += 1
+            else:
+                bar["v"] = 2                      # lo decidió la cifra; el audio solo decía otra cosa
+                bar["u"] = " ".join(_chord_label(s_, kp) for s_ in fseq)
+                n_guided += 1
         bars.append(bar)
     bars[-1]["fin"] = True
 
     beat_times = librosa.frames_to_time(beat_frames, sr=sr, hop_length=HOP)
     bar_times = [round(float(beat_times[phase + i * beats_per_bar]), 2) for i in range(n_bars)]
+
+    if ref_meta:
+        ref_meta["verified"] = n_ok
+        ref_meta["guided"] = n_guided
+        ref_meta["agree_pct"] = round(100.0 * n_ok / n_bars, 1)
+        if ref_meta["audio_in_ref_pct"] < 80 or ref_meta["ref_in_audio_pct"] < 60:
+            ref_meta["match"] = "dudosa"
+            warnings.append(
+                f"La cifra de referencia parece de otra canción o versión: solo {ref_meta['audio_in_ref_pct']:.0f} % de lo que se oye "
+                f"está entre sus acordes y {ref_meta['ref_in_audio_pct']:.0f} % de sus acordes suena en el audio. Revísala.")
+        else:
+            ref_meta["match"] = "buena"
 
     if np.mean([b["q"] for b in bars]) < 0.45:
         warnings.append("Confianza baja en los acordes: audio muy denso o con poca armonía clara.")
@@ -630,5 +773,6 @@ def analyze(
             "first_bar_sec": bar_times[0],
             "bar_times": bar_times,
             "warnings": warnings,
+            **({"reference": ref_meta} if ref_meta else {}),
         },
     }

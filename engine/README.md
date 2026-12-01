@@ -1,4 +1,4 @@
-# YREN CHART · motor de análisis (v0.1)
+# YREN CHART · motor de análisis (v0.2)
 
 Recibe una canción (mp3, wav, m4a, flac…) y devuelve un chart en el JSON de YREN CHART:
 BPM, compás, tonalidad, acordes por compás, secciones (A, B, C…), cambios de tonalidad y una
@@ -114,3 +114,13 @@ Forma: Intro, Estrofa, Coro x2, Estrofa 2, Coro x2, Puente x4, Coro x2. `tests/c
 
 ## Memoria (v0.1.4)
 Una canción de 4,5 min pasó de ~900 MB a ~600 MB de pico (medido con el servidor completo). Cambios: HPSS por tramos de 20 s con margen de 2,5 s, carga del audio por bloques, RMS por bloques y señales en float32. El resultado del análisis no cambia (mismos acordes, BPM, tonalidad y secciones en las pruebas reales y sintéticas). Además: un análisis a la vez y límite de 6 min por canción (`YREN_MAX_MIN`, por defecto 6) para no pasar de 1 GB. Con más RAM se puede subir el límite.
+
+
+## v0.2.0 · modo con cifra de referencia
+Opcional: campo `reference` (texto pegado de una cifra, p. ej. de CifraClub). **Solo se usan los símbolos de acordes; la letra nunca sale del dispositivo ni se guarda.**
+- El vocabulario de acordes se restringe a los de la cifra (penalización suave 0.18) y una matriz de bigramas favorece las progresiones que la cifra contiene.
+- Busca la transposición/cejilla (12 desplazamientos) por puntaje penalizado.
+- Corrige anticipaciones (*push*) y escribe las extensiones exactas (sus2/sus4/dim/m7b5 solo si la cifra las trae).
+- Verificación por compás: `v=1` audio y cifra coinciden, `v=2` guiado por la cifra, `u` = acorde solo del audio. `meta.reference` trae `audio_in_ref_pct`, `ref_in_audio_pct`, `verified`, `guided`, `agree_pct`, `match`.
+- CLI: `python -m yren_engine audio.mp3 --reference cifra.txt -o chart.json`. Evaluación: `python tests/evaluate_reference.py <carpeta con truth.json + wavs>`.
+- Límite: una cifra de otra canción con la misma progresión no se detecta de forma fiable; sin cifra no hay sus/dim, y los bajos invertidos (slash) no se detectan.
