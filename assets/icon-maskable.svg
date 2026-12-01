@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101A3A"/><stop offset="1" stop-color="#070B1A"/></linearGradient>
+<linearGradient id="bars" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7C4DFF"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs><rect width="512" height="512" fill="url(#bg)"/><g transform="translate(56.3 56.3) scale(0.78)"><g transform="translate(0 -8) scale(1)"><rect x="52" y="229.5" width="408" height="5" rx="2.5" fill="#fff" opacity=".3"/><rect x="52" y="269.5" width="408" height="5" rx="2.5" fill="#fff" opacity=".3"/><rect x="52" y="309.5" width="408" height="5" rx="2.5" fill="#fff" opacity=".3"/><rect x="52" y="349.5" width="408" height="5" rx="2.5" fill="#fff" opacity=".3"/><rect x="52" y="389.5" width="408" height="5" rx="2.5" fill="#fff" opacity=".3"/>
+<ellipse cx="128" cy="332" rx="36" ry="25" transform="rotate(-22 128 332)" fill="#fff"/>
+<rect x="156" y="140" width="15" height="195" rx="5" fill="#fff"/>
+<rect x="214" y="292" width="44" height="100" rx="13" fill="url(#bars)"/>
+<rect x="276" y="222" width="44" height="170" rx="13" fill="url(#bars)"/>
+<rect x="338" y="132" width="44" height="260" rx="13" fill="url(#bars)"/></g></g></svg>

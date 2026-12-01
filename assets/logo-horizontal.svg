@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 360"><defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101A3A"/><stop offset="1" stop-color="#070B1A"/></linearGradient>
+<linearGradient id="bars" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7C4DFF"/><stop offset="1" stop-color="#22D3EE"/></linearGradient></defs><rect width="1100" height="360" fill="#070B1A"/>
+<g transform="translate(20 20) scale(.62)"><g transform="translate(0 0) scale(1)">
+<ellipse cx="150" cy="352" rx="62" ry="46" transform="rotate(-22 150 352)" fill="#fff"/>
+<rect x="187" y="128" width="26" height="232" rx="6" fill="#fff"/>
+<rect x="262" y="270" width="48" height="110" rx="14" fill="url(#bars)"/>
+<rect x="328" y="200" width="48" height="180" rx="14" fill="url(#bars)"/>
+<rect x="394" y="120" width="48" height="260" rx="14" fill="url(#bars)"/></g></g>
+<text x="400" y="190" font-family="Archivo Black" font-size="128" fill="#fff" letter-spacing="2">YREN</text>
+<text x="404" y="262" font-family="DM Sans" font-weight="700" font-size="58" fill="#22D3EE" letter-spacing="26">CHART</text></svg>
