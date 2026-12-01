@@ -1,0 +1,17 @@
+{
+  "name": "YREN CHART",
+  "short_name": "YREN CHART",
+  "description": "Analiza una canción y arma su chart: BPM, compás, tonalidad y acordes en letras y Nashville.",
+  "lang": "es",
+  "start_url": "./#biblioteca",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f2f0ea",
+  "theme_color": "#1f3fbf",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

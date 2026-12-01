@@ -3,7 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>YREN CHART – Prototipo de la app</title>
+<title>YREN CHART</title>
+<meta name="theme-color" content="#1f3fbf">
+<meta name="description" content="Analiza una canción y arma su chart: BPM, compás, tonalidad y acordes en letras y Nashville.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="YREN CHART">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script src="config.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Patrick+Hand&display=swap" rel="stylesheet">
 <style>
@@ -169,7 +179,17 @@ h1.ct{font:400 34px 'Patrick Hand',cursive;text-align:center;margin:0 0 4px;lett
 .prof .card{padding:16px;margin-bottom:12px}
 .prof .line{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #eee}
 .prof .line:first-of-type{border-top:0}
-@media print{.nav,.topbar,.toolbar,.actionbar,.legend,.banner{display:none!important}body{background:#fff}main{padding:0}.paper{box-shadow:none}}
+@page{size:A4;margin:14mm 12mm}
+@media print{
+  html,body{background:#fff}
+  .nav,.topbar,.toolbar,.actionbar,.legend,.banner,.toast,#layer,.scrim{display:none!important}
+  main{padding:0;max-width:none}
+  .paper{box-shadow:none;border-radius:0;padding:0}
+  .bar.low,.bar.edited{background-color:transparent!important}
+  .row{break-inside:avoid;page-break-inside:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .paper::after{content:"YREN CHART";display:block;margin-top:26px;text-align:right;font-size:10px;color:#9a9a9a;letter-spacing:.14em}
+}
 </style>
 </head>
 <body>
@@ -241,7 +261,7 @@ function pdfChart(){
 
 /* =====================  ESTADO  ===================== */
 const S={view:'library',mode:'letters',t:0,perRow:'auto',minorStyle:'m',lib:[],cur:null,query:'',nw:{step:'upload'},toast:''};
-const LS='yren-chart-proto-v1';
+const LS='yren-chart-proto-v1', LS_ENG='yren-chart-engine-url';
 function load(){
   try{const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j){Object.assign(S,{mode:j.mode||S.mode,perRow:j.perRow||S.perRow,minorStyle:j.minorStyle||S.minorStyle}); if(Array.isArray(j.lib)) S.lib=j.lib; return;}}catch(e){}
   S.lib=[{id:'seed-pdf',chart:pdfChart(),savedAt:Date.now()-86400000,reviewed:true}];
@@ -308,12 +328,16 @@ function viewNew(){
     h+=stepper(1)+'<div class="card bigcard"><div class="chip warn">Ya existe</div><h2 style="margin-top:8px">Esta canción ya está en tu biblioteca</h2><p class="sub">«'+esc(nw.dup.chart.title)+'» tiene la misma huella de audio. Para no duplicar, puedes abrir el chart que ya tienes.</p><div class="row2"><button class="btn acc" data-open="'+esc(nw.dup.id)+'">Abrir el chart existente</button><button class="btn alt" data-newversion="1">Crear otra versión</button><button class="btn alt" data-go="new">Cancelar</button></div></div>';
   }else if(nw.step==='engineoff'){
     h+=stepper(1)+'<div class="card bigcard"><div class="chip ok">✓ No está repetida</div><h2 style="margin-top:8px">Archivo recibido</h2><p class="sub"><b>'+esc(nw.name)+'</b> · '+sizeTxt(nw.size)+'<br>Huella: <code>'+esc(nw.hash.slice(0,16))+'…</code></p>'+
-      '<div class="banner">El motor de análisis todavía no está conectado a esta vista previa (es la Fase 2: corre en un servidor aparte). Lo que sí es real aquí: la huella y la revisión de duplicados.</div>'+
-      '<div class="row2"><button class="btn acc" data-go="new">Probar con un ejemplo</button></div></div>';
+      '<div class="banner">Falta conectar el servidor del motor de análisis. Escribe su dirección en <b>Perfil → Servidor del motor</b> y vuelve a subir la canción. Mientras tanto puedes probar con los ejemplos.</div>'+
+      '<div class="row2"><button class="btn acc" data-go="profile">Ir a Perfil</button><button class="btn alt" data-go="new">Probar con un ejemplo</button></div></div>';
+  }else if(nw.step==='engineerr'){
+    h+=stepper(2)+'<div class="card bigcard"><div class="chip warn">No se pudo analizar</div><h2 style="margin-top:8px">El motor no respondió bien</h2><p class="sub"><b>'+esc(nw.name)+'</b></p><div class="banner">'+esc(nw.msg)+'</div>'+
+      '<div class="row2"><button class="btn acc" data-retry="1">Reintentar</button><button class="btn alt" data-go="profile">Revisar el servidor</button><button class="btn alt" data-go="new">Cancelar</button></div></div>';
   }else if(nw.step==='analyzing'){
     const i=nw.i||0;
     h+=stepper(2)+'<div class="card progress">'+STAGES.map((s,k)=>'<div class="stage '+(k<i?'done':k===i?'now':'')+'"><span class="dot">'+(k<i?'✓':'')+'</span>'+s[1]+'</div>').join('')+'</div>'+
-      '<p class="note">Vista previa: el resultado es real (lo generó el motor), el avance se simula. Con el servidor conectado esto dura ~10–25 s por canción.</p>';
+      (nw.real?'<p class="note">Analizando «'+esc(nw.name)+'» en tu servidor. Suele tardar entre 10 y 40 s; si el servidor estaba dormido, la primera vez puede tardar hasta un minuto. El audio se borra al terminar.</p>'
+              :'<p class="note">Vista previa: el resultado es real (lo generó el motor), el avance se simula. Con el servidor conectado esto dura ~10–25 s por canción.</p>');
   }
   return h;
 }
@@ -324,7 +348,35 @@ async function onFile(file){
   S.nw={step:'hashing',name:file.name}; draw();
   let hash=''; try{hash=await sha256(file);}catch(e){toast('No se pudo leer el archivo');S.nw={step:'upload'};draw();return;}
   const dup=findDup(hash);
-  S.nw=dup?{step:'dup',dup,name:file.name}:{step:'engineoff',name:file.name,size:file.size,hash}; draw();
+  if(dup){S.nw={step:'dup',dup,name:file.name};draw();return;}
+  lastFile={file,hash};
+  if(getEngine()) runEngine(file,hash); else {S.nw={step:'engineoff',name:file.name,size:file.size,hash};draw();}
+}
+let lastFile=null;
+function getEngine(){let u='';try{u=localStorage.getItem(LS_ENG)||'';}catch(e){} if(!u&&window.YREN_CONFIG) u=window.YREN_CONFIG.engineUrl||''; return u.trim().replace(/\/+$/,'');}
+async function runEngine(file,hash){
+  S.nw={step:'analyzing',i:0,real:true,name:file.name};draw();
+  let i=0;const tm=setInterval(()=>{if(S.view!=='new'||S.nw.step!=='analyzing'){clearInterval(tm);return;}if(i<STAGES.length-1){i++;S.nw.i=i;draw();}},3500);
+  try{
+    const fd=new FormData();fd.append('file',file);
+    const r=await fetch(getEngine()+'/analyze',{method:'POST',body:fd});
+    if(!r.ok){let d='';try{d=(await r.json()).detail;}catch(e){} throw new Error(d||('El servidor respondió con el error '+r.status+'.'));}
+    const chart=await r.json(); clearInterval(tm);
+    if(!chart||!Array.isArray(chart.bars)||!chart.bars.length) throw new Error('El motor no devolvió un chart válido.');
+    chart.meta=chart.meta||{}; if(!chart.meta.file_sha256) chart.meta.file_sha256=hash;
+    if(S.view!=='new'||S.nw.step!=='analyzing') return;
+    const dup=findDup(chart.meta.audio_sha256);
+    if(dup){S.nw={step:'dup',dup,name:file.name};draw();return;}
+    S.cur={id:null,chart,isNew:true,dirty:true};S.t=0;S.view='chart';draw();window.scrollTo(0,0);
+  }catch(err){
+    clearInterval(tm); if(S.view!=='new') return;
+    const net=(err&&err.name==='TypeError');
+    S.nw={step:'engineerr',name:file.name,msg:net?'No se pudo conectar con '+getEngine()+'. Revisa que la dirección empiece con https:// y que el servidor esté encendido.':err.message};draw();
+  }
+}
+async function testEngine(url){
+  try{const r=await fetch(url.replace(/\/+$/,'')+'/health');const j=await r.json();if(r.ok&&j.ok){toast('Motor conectado ✓ v'+j.engine);return true;}}catch(e){}
+  toast('No se pudo conectar con el motor');return false;
 }
 function startSample(key,forceVersion){
   const sm=SAMPLES[key], dup=!forceVersion&&findDup(sm.chart.meta.file_sha256);
@@ -369,7 +421,7 @@ function viewChart(){
     h+='</div></div>';
   }
   h+='</div><div class="legend"><span><span class="sw" style="background:#fff3d1"></span>por revisar</span><span><span class="sw" style="background:#e3f4ea;border-color:#9cd0b4"></span>corregido por ti</span><span>▭ letra = sección</span><span style="color:var(--acc)">azul = Nashville</span></div>';
-  h+='<div class="actionbar">'+(cur.isNew?'<button class="btn acc" data-save="1">Guardar en mi biblioteca</button>':cur.dirty?'<button class="btn acc" data-save="1">Guardar cambios</button>':'<button class="btn alt" data-copy="1">Copiar chart como texto</button>')+(cur.isNew||cur.dirty?'<button class="btn alt" data-copy="1" style="flex:0 0 auto">Copiar texto</button>':'')+'</div>';
+  h+='<div class="actionbar">'+(cur.isNew?'<button class="btn acc" data-save="1">Guardar en mi biblioteca</button>':cur.dirty?'<button class="btn acc" data-save="1">Guardar cambios</button>':'<button class="btn alt" data-copy="1">Copiar chart como texto</button>')+(cur.isNew||cur.dirty?'<button class="btn alt" data-copy="1" style="flex:0 0 auto">Copiar texto</button>':'')+'<button class="btn alt" data-print="1" style="flex:0 0 auto" aria-label="Exportar a PDF o imprimir">PDF / Imprimir</button></div>';
   return h;
 }
 function toText(){
@@ -417,6 +469,7 @@ function viewProfile(){
    '<div class="line"><span>Acordes menores en Nashville</span><div class="seg">'+[['m','6m'],['-','6-']].map(a=>'<button data-minor="'+a[0]+'" aria-pressed="'+(S.minorStyle===a[0])+'">'+a[1]+'</button>').join('')+'</div></div>'+
    '<div class="line"><span>Compases por línea</span><select id="perrow" style="width:auto">'+['auto','4','6','8'].map(v=>'<option value="'+v+'"'+(S.perRow===v?' selected':'')+'>'+(v==='auto'?'Automático':v)+'</option>').join('')+'</select></div>'+
    '<div class="line"><span>Idioma</span><span class="chip">Español</span></div></div>'+
+   '<div class="card"><b>Servidor del motor</b><p class="sub" style="margin:6px 0 10px">Dirección del servidor que analiza las canciones (empieza con https://). Sin ella, la app solo muestra los ejemplos.</p><input type="url" id="eng-url" style="width:100%;min-height:46px;padding:10px 12px;font-size:16px;font-family:inherit;border:1px solid var(--line);border-radius:10px;background:#fff" value="'+esc(getEngine())+'" placeholder="https://tu-motor.onrender.com" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false"><div class="row2" style="margin-top:10px"><button class="btn acc" data-engsave="1">Guardar</button><button class="btn alt" data-engtest="1">Probar conexión</button></div></div>'+
    '<div class="card"><b>Datos de la demo</b><p class="sub" style="margin:6px 0 10px">Tu biblioteca se guarda solo en este navegador.</p><button class="btn alt" data-reset="1">Restablecer biblioteca de ejemplo</button></div></div>';
 }
 
@@ -447,12 +500,19 @@ document.addEventListener('click',async e=>{
     if(cur.id){const it=S.lib.find(x=>x.id===cur.id);if(it){it.chart=cur.chart;it.savedAt=Date.now();}}
     else{cur.id='s-'+Date.now();S.lib.push({id:cur.id,chart:cur.chart,savedAt:Date.now()});}
     cur.isNew=false;cur.dirty=false;save();draw();toast('Guardado en tu biblioteca ✓');return;}
+  if(e.target.closest('[data-print]')){const old=document.title;document.title=(S.cur&&S.cur.chart.title)||'YREN CHART';const back=()=>{document.title=old;window.removeEventListener('afterprint',back);};window.addEventListener('afterprint',back);window.print();return;}
+  if(e.target.closest('[data-retry]')){if(lastFile) runEngine(lastFile.file,lastFile.hash); else go('new'); return;}
+  if(e.target.closest('[data-engsave]')){const u=document.getElementById('eng-url').value.trim().replace(/\/+$/,'');
+    if(u&&!/^https?:\/\//i.test(u)){toast('La dirección debe empezar con https://');return;}
+    try{u?localStorage.setItem(LS_ENG,u):localStorage.removeItem(LS_ENG);}catch(err){} toast(u?'Servidor guardado ✓':'Servidor borrado');draw();return;}
+  if(e.target.closest('[data-engtest]')){const u=document.getElementById('eng-url').value.trim()||getEngine();if(!u){toast('Escribe la dirección primero');return;}testEngine(u);return;}
   if(e.target.closest('[data-copy]')){try{await navigator.clipboard.writeText(toText());toast('Chart copiado ✓');}catch(err){toast('Tu navegador no permitió copiar');}return;}
   if(e.target.closest('[data-reset]')){S.lib=[{id:'seed-pdf',chart:pdfChart(),savedAt:Date.now(),reviewed:true}];save();toast('Biblioteca restablecida');draw();return;}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeEditor();});
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='chart'&&!document.getElementById('scrim'))draw();},150);});
 window.addEventListener('hashchange',()=>{const h=location.hash.replace('#','');const v=h==='nueva'?'new':h==='perfil'?'profile':h==='biblioteca'?'library':null;if(v&&v!==S.view&&S.view!=='chart'){S.view=v;if(v==='new')S.nw={step:'upload'};draw();}});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}
 load();
 {const h=location.hash.replace('#','');if(h==='nueva')S.view='new';else if(h==='perfil')S.view='profile';}
 draw();

@@ -1,0 +1,18 @@
+# Despliegue del motor en Render (Blueprint): New + > Blueprint > elegir este repositorio.
+# El servidor se construye con engine/Dockerfile. Para uso real conviene un plan con >= 1 GB de RAM
+# (el plan gratuito de 512 MB puede quedarse corto con canciones largas y se duerme tras 15 min sin uso).
+services:
+  - type: web
+    name: yren-engine
+    runtime: docker
+    dockerfilePath: ./engine/Dockerfile
+    dockerContext: ./engine
+    plan: starter
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: YREN_MAX_MB
+        value: "40"
+      # Orígenes permitidos (CORS). Pon aquí la dirección de la app; "*" deja pasar a cualquiera.
+      - key: YREN_ORIGINS
+        value: "https://yren-chart-app.nerymatiasbarillascruz.workers.dev"

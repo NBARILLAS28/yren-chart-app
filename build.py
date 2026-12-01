@@ -1,4 +1,4 @@
-"""Construye index.html (app de una sola pagina) a partir de src/template.html
+"""Construye public/index.html (app de una sola pagina) a partir de src/template.html
 y los charts de ejemplo en samples/.   Uso:  python build.py"""
 import json, pathlib
 root = pathlib.Path(__file__).parent
@@ -25,5 +25,5 @@ for k, f, title, note in defs:
 
 tpl = (root / 'src' / 'template.html').read_text(encoding='utf-8')
 html = tpl.replace('__SAMPLES__', json.dumps(out, ensure_ascii=False, separators=(',', ':')))
-(root / 'index.html').write_text(html, encoding='utf-8')
+(root / 'public' / 'index.html').write_text(html, encoding='utf-8')
 print('index.html', len(html), 'bytes')

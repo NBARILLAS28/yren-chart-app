@@ -5,20 +5,30 @@ App (PWA: escritorio y celular) que analiza una canción y genera un chart tipo 
 ## Estructura
 | Ruta | Qué es |
 |---|---|
-| `index.html` | App completa en un solo archivo (lo que se publica). |
+| `public/` | Lo que se publica en Cloudflare: `index.html` (app en un solo archivo), `manifest.webmanifest`, `sw.js` (uso sin internet), `config.js`, `icons/`. |
 | `src/template.html` | Fuente de la app. Los charts de ejemplo se inyectan al construir. |
-| `build.py` | `python build.py` genera `index.html` desde `src/template.html` y `samples/`. |
-| `samples/real/` | Charts de temas de Nery (salida del motor) y el chart de referencia de *Te doy gloria*. |
-| `samples/demo/` | 5 canciones sintéticas de prueba. |
+| `build.py` | `python build.py` genera `public/index.html` desde `src/template.html` y `samples/`. |
+| `wrangler.jsonc` | Cloudflare publica solo `public/` (`npx wrangler deploy`). |
+| `tools/make_icons.py` | Regenera los íconos de la PWA. |
+| `samples/` | Charts de ejemplo: temas de Nery (salida del motor), chart de referencia de *Te doy gloria* y 5 pruebas sintéticas. |
 | `engine/` | Motor de análisis (Python, librosa + FastAPI). Ver `engine/README.md`. |
+| `render.yaml` | Receta para desplegar el motor en Render. |
+
+## Flujo de trabajo
+1. Editar `src/template.html` → `python build.py` → revisar `public/index.html`.
+2. Subir a `main`: Cloudflare compila y publica solo.
+
+## Conectar el motor (único paso que falta para analizar canciones reales)
+1. Desplegar el motor: en Render, *New → Blueprint* y elegir este repo (usa `render.yaml`). Railway y Fly también sirven con `engine/Dockerfile`.
+2. Copiar la dirección `https://…` del servicio.
+3. Pegarla en la app, en **Perfil → Servidor del motor → Guardar** (o fijarla para todos en `public/config.js`, campo `engineUrl`).
+4. Subir una canción: la app envía el audio, el servidor devuelve el chart y borra el audio.
 
 ## Estado (2026-11-30)
-- Prototipo de la app: biblioteca, nueva canción (subir → analizar → revisar), chart con Letras / Nashville / Ambos, transposición, compases dudosos resaltados, editor por compás, detección de duplicados por SHA-256, perfil con preferencias.
-- Motor v0.1.3: BPM exacto en la primera canción real (136), acordes ~85 % por compás en *Te doy gloria* completa (una sola canción de verdad).
-- **Pendiente**: desplegar el servidor del motor y conectarlo a la app; login con aprobación (en pausa hasta decidir la sesión de Supabase); exportar PDF; sus/dim/add9; compases 6/8.
+- App: biblioteca, nueva canción (subir → analizar → revisar), Letras / Nashville / Ambos, transposición, compases dudosos resaltados, editor por compás, duplicados por SHA-256, perfil con preferencias, **PDF / Imprimir**, **instalable como PWA y con uso sin internet**, conexión al motor configurable.
+- Motor v0.1.3: BPM exacto en la primera canción real (136); acordes ~85 % por compás en *Te doy gloria* completa (una sola canción de verdad). Probado de punta a punta con la app (153 compases en ~17 s).
+- **Pendiente**: desplegar el servidor del motor (la imagen Docker aún no se ha construido); login con aprobación (en pausa hasta decidir la sesión de Supabase); base de datos compartida; sus/dim/add9; compases 6/8; dominio propio.
 
-## Publicar la app
-Es un sitio estático: publicar la raíz del repo (`index.html`) en Cloudflare Workers/Pages conectado a este repositorio.
-
-## Motor
+## Motor en local
 `cd engine && pip install -r requirements.txt && python -m yren_engine audio.mp3 -o chart.json`
+o el servidor: `uvicorn yren_engine.server:app --port 8000`.
