@@ -23,7 +23,7 @@ import numpy as np
 import scipy.ndimage
 import scipy.signal
 
-ENGINE_VERSION = "0.1.3"
+ENGINE_VERSION = "0.1.4"
 SR = 22050
 HOP = 512
 
@@ -83,6 +83,61 @@ def _pretty_title(path: str) -> str:
     stem = re.sub(r"^[0-9a-f]{8}-", "", stem)  # prefijos de subida
     stem = re.sub(r"[_\-]+", " ", stem).strip()
     return stem or "Sin título"
+
+
+def _hpss_chunked(y: np.ndarray, sr: int, chunk_s: float = 20.0, pad_s: float = 2.5):
+    """Separación armónica/percusiva por tramos. El HPSS completo de una canción de 4-5 min
+    llega a ~900 MB de RAM (varias copias del espectrograma complejo); por tramos con
+    margen de 2,5 s a cada lado el resultado es prácticamente el mismo (los filtros de
+    mediana son locales) y el pico baja a una fracción."""
+    n = len(y)
+    chunk, pad = int(chunk_s * sr), int(pad_s * sr)
+    yh = np.empty(n, dtype=np.float32)
+    yp = np.empty(n, dtype=np.float32)
+    for a in range(0, n, chunk):
+        b = min(a + chunk, n)
+        lo, hi = max(0, a - pad), min(n, b + pad)
+        h, p = librosa.effects.hpss(y[lo:hi])
+        yh[a:b] = h[a - lo:a - lo + (b - a)]
+        yp[a:b] = p[a - lo:a - lo + (b - a)]
+        del h, p
+    return yh, yp
+
+
+def _rms(y: np.ndarray, frame_length: int = 2048, hop: int = HOP, block: int = 1500) -> np.ndarray:
+    """Igual que librosa.feature.rms(y)[0] (centrado, relleno de ceros) pero por bloques de
+    cuadros: la versión de librosa apila todos los cuadros en memoria (~3 copias de 100 MB)."""
+    pad = frame_length // 2
+    yp = np.pad(y, (pad, pad), mode="constant")
+    n_frames = 1 + len(y) // hop
+    out = np.empty(n_frames, dtype=np.float32)
+    for k0 in range(0, n_frames, block):
+        k1 = min(k0 + block, n_frames)
+        seg = yp[k0 * hop:(k1 - 1) * hop + frame_length]
+        out[k0:k1] = librosa.feature.rms(y=seg, frame_length=frame_length, hop_length=hop, center=False)[0][:k1 - k0]
+    return out
+
+
+def _load_audio(path: str, sr_out: int = SR) -> np.ndarray:
+    """Carga a mono y sr_out leyendo por bloques (misma señal que librosa.load, pero sin
+    tener el MP3 completo en estéreo y a 44,1 kHz en memoria a la vez: ahorra ~180 MB).
+    Si libsndfile no puede abrir el formato (m4a/aac), vuelve a librosa.load."""
+    try:
+        import soundfile as sf
+        import soxr
+        with sf.SoundFile(path) as f:
+            rs = soxr.ResampleStream(f.samplerate, sr_out, 1, dtype="float32", quality="HQ")
+            block, outs = 1 << 18, []
+            while True:
+                x = f.read(block, dtype="float32", always_2d=True)
+                last = len(x) < block
+                outs.append(rs.resample_chunk(x.mean(axis=1) if len(x) else np.zeros(0, np.float32), last=last))
+                if last:
+                    break
+        return np.concatenate(outs).astype(np.float32, copy=False)
+    except Exception:
+        y, _ = librosa.load(path, sr=sr_out, mono=True)
+        return y
 
 
 # ------------------------------------------------------------------ tonalidad
@@ -320,17 +375,21 @@ def analyze(
     file_sha = sha256_file(path)
 
     step("load", 0.08)
-    y, sr = librosa.load(path, sr=SR, mono=True)
+    y, sr = _load_audio(path), SR
     duration = len(y) / sr
+    max_min = float(os.environ.get("YREN_MAX_MIN", "6"))
+    if duration > max_min * 60:
+        raise ValueError(f"El audio dura {duration / 60:.1f} min; este servidor analiza hasta {max_min:g} min (por memoria). Sube un tramo más corto.")
     if duration < 12:
         raise ValueError("El audio es demasiado corto para analizarlo (mínimo ~12 s).")
     audio_sha = hashlib.sha256((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()).hexdigest()
 
-    y_harm, y_perc = librosa.effects.hpss(y)
+    y_harm, y_perc = _hpss_chunked(y, sr)
 
     # ---- tempo y beats
     step("tempo", 0.25)
     onset_env = librosa.onset.onset_strength(y=y_perc, sr=sr, hop_length=HOP)
+    del y_perc
     tempo, beat_frames = _track_beats(onset_env, sr, HOP, start_bpm=bpm_hint or 110, tightness=120)
     beat_frames = np.asarray(beat_frames, dtype=int)
     if len(beat_frames) < 16:
@@ -346,13 +405,13 @@ def analyze(
     # el rastreador puede engancharse a la corchea (p. ej. hi-hats en contratiempo):
     # se desplaza la rejilla (hasta medio pulso) a donde caen los graves (bombo/bajo)
     sos_low = scipy.signal.butter(4, 200, "low", fs=sr, output="sos")
-    low_env = librosa.onset.onset_strength(y=scipy.signal.sosfiltfilt(sos_low, y), sr=sr, hop_length=HOP)
+    low_env = librosa.onset.onset_strength(y=scipy.signal.sosfiltfilt(sos_low, y).astype(np.float32), sr=sr, hop_length=HOP)
     beat_frames = _refine_phase(beat_frames, low_env)
     t_beats = librosa.frames_to_time(beat_frames, sr=sr, hop_length=HOP)
 
     # el rastreador suele perderse los primeros beats: se extrapola hacia atrás
     # mientras haya señal, para no perder el primer compás
-    rms = librosa.feature.rms(y=y, hop_length=HOP)[0]
+    rms = _rms(y)
     med_rms = float(np.median(rms[rms > 0])) if (rms > 0).any() else 0.0
     gap_f = int(round(np.median(np.diff(beat_frames))))
     front, f = [], int(beat_frames[0]) - gap_f
@@ -387,7 +446,7 @@ def analyze(
     # cromagrama del bajo (graves, C1–B3): dice qué nota toca el bajo en cada beat
     sos_bass = scipy.signal.butter(4, 300, "low", fs=sr, output="sos")
     bass_c = librosa.feature.chroma_cqt(
-        y=scipy.signal.sosfiltfilt(sos_bass, y_harm), sr=sr, hop_length=HOP, tuning=tuning,
+        y=scipy.signal.sosfiltfilt(sos_bass, y_harm).astype(np.float32), sr=sr, hop_length=HOP, tuning=tuning,
         fmin=librosa.note_to_hz("C1"), n_octaves=3, norm=None,
     )
     beat_frames = beat_frames[beat_frames < n_frames - 1]

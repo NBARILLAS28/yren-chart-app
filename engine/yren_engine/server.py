@@ -4,6 +4,7 @@ POST /analyze  (multipart: file, y opcionales title, bpm_hint, meter, tempo_scal
 GET  /health
 El archivo de audio se borra apenas termina el análisis; solo se devuelve el chart y sus hashes.
 """
+import asyncio
 import os
 import tempfile
 
@@ -14,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .analyze import ENGINE_VERSION, analyze
 
 MAX_MB = int(os.environ.get("YREN_MAX_MB", "40"))
+_busy = asyncio.Semaphore(1)  # un análisis a la vez: cada uno usa ~0,5 GB de RAM
 app = FastAPI(title="YREN CHART · motor de análisis", version=ENGINE_VERSION)
 app.add_middleware(
     CORSMiddleware,
@@ -49,9 +51,10 @@ async def analyze_endpoint(
                 raise HTTPException(413, f"El archivo supera {MAX_MB} MB.")
             tmp.write(chunk)
     try:
-        return await run_in_threadpool(
-            analyze, tmp.name, title or os.path.splitext(file.filename or "")[0] or None, bpm_hint, meter, tempo_scale
-        )
+        async with _busy:
+            return await run_in_threadpool(
+                analyze, tmp.name, title or os.path.splitext(file.filename or "")[0] or None, bpm_hint, meter, tempo_scale
+            )
     except ValueError as e:
         raise HTTPException(422, str(e))
     finally:

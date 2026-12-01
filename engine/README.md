@@ -111,3 +111,6 @@ Forma: Intro, Estrofa, Coro x2, Estrofa 2, Coro x2, Puente x4, Coro x2. `tests/c
 1. Probar con 10–20 canciones reales de Nery (con chart conocido) y medir; ahí se decide si basta o si conviene un reconocedor de acordes con aprendizaje profundo.
 2. Huella de audio Chromaprint para duplicados "casi iguales" (otra grabación/otra codificación).
 3. Más calidades de acorde (sus4, dim, add9, slash) y compases compuestos.
+
+## Memoria (v0.1.4)
+Una canción de 4,5 min pasó de ~900 MB a ~600 MB de pico (medido con el servidor completo). Cambios: HPSS por tramos de 20 s con margen de 2,5 s, carga del audio por bloques, RMS por bloques y señales en float32. El resultado del análisis no cambia (mismos acordes, BPM, tonalidad y secciones en las pruebas reales y sintéticas). Además: un análisis a la vez y límite de 6 min por canción (`YREN_MAX_MIN`, por defecto 6) para no pasar de 1 GB. Con más RAM se puede subir el límite.
