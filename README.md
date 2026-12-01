@@ -19,7 +19,7 @@ App (PWA: escritorio y celular) que analiza una canción y genera un chart tipo 
 2. Subir a `main`: Cloudflare compila y publica solo.
 
 ## Conectar el motor (único paso que falta para analizar canciones reales)
-1. Desplegar el motor: en Render, *New → Blueprint* y elegir este repo (usa `render.yaml`). Railway y Fly también sirven con `engine/Dockerfile`.
+1. Desplegar el motor: **Railway** (el que se usa hoy): servicio desde este repo con *Root Directory* `/engine`, dominio público al puerto 8080. El motor necesita ~1 GB de RAM para una canción de 4–5 min. Render (`render.yaml`, plan con 2 GB) y Fly también sirven con `engine/Dockerfile`.
 2. Copiar la dirección `https://…` del servicio.
 3. Pegarla en la app, en **Perfil → Servidor del motor → Guardar** (o fijarla para todos en `public/config.js`, campo `engineUrl`).
 4. Subir una canción: la app envía el audio, el servidor devuelve el chart y borra el audio.
